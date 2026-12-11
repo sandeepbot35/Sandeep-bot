@@ -1,72 +1,38 @@
-const express = require('express');
-const axios = require('axios');
-const app = express();
-app.use(express.json());
+from flask import Flask, request, jsonify
+import os, requests
 
-const WHATSAPP_TOKEN = process.env.WHATSAPP_TOKEN;
-const PHONE_NUMBER_ID = process.env.PHONE_NUMBER_ID;
-const VERIFY_TOKEN = process.env.VERIFY_TOKEN;
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+app = Flask(__name__)
 
-async function askGemini(userText) {
-  try {
-    const res = await axios.post(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${GEMINI_API_KEY}`,
-      {
-        contents: [{
-          parts: [{
-            text: `Oya Sandeep Bot. Sinhala / English mix eken, friendly widiyata reply karanna. Shop eke order, price gana ahuwoth help karanna. User: ${userText}`
-          }]
-        }]
-      }
-    );
-    return res.data.candidates?.[0]?.content?.parts?.[0]?.text || "Sorry, thawa parak ahanna.";
-  } catch (e) {
-    console.log("Gemini error:", e.response?.data || e.message);
-    return "Sorry, dan tikak busy. Thawa parak try karanna.";
-  }
-}
+TOKEN = os.environ.get("WHATSAPP_TOKEN")
+PHONE_ID = os.environ.get("WHATSAPP_PHONE_ID")
+VERIFY_TOKEN = os.environ.get("VERIFY_TOKEN", "sandeep123")
 
-app.get('/webhook', (req, res) => {
-  if (req.query['hub.verify_token'] === VERIFY_TOKEN) {
-    res.send(req.query['hub.challenge']);
-  } else {
-    res.sendStatus(403);
-  }
-});
+def send_msg(to, text):
+    url = f"https://graph.facebook.com/v21.0/{PHONE_ID}/messages"
+    headers = {"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"}
+    data = {"messaging_product": "whatsapp", "to": to, "type": "text", "text": {"body": text}}
+    requests.post(url, headers=headers, json=data)
 
-app.post('/webhook', async (req, res) => {
-  try {
-    const entry = req.body.entry?.[0];
-    const changes = entry?.changes?.[0];
-    const value = changes?.value;
-    const msg = value?.messages?.[0];
-    if (msg) {
-      const from = msg.from;
-      const text = msg.text?.body?.toLowerCase() || "";
-      let reply = "";
-      if (text.includes("hi") || text.includes("hello") || text.includes("ayubowan")) {
-        reply = "Ayubowan! 🙏 Sandeep Bot ekata welcome! \n\n1 - Order karanna\n2 - Price List\n3 - Help";
-      } else if (text === "1") {
-        reply = "Order karanna kamathi monawada? Item eka type karanna.";
-      } else if (text === "2") {
-        reply = "Price List eka ikmanata ewannam!";
-      } else {
-        reply = await askGemini(msg.text?.body || text);
-      }
-      await axios.post(
-        `https://graph.facebook.com/v21.0/${PHONE_NUMBER_ID}/messages`,
-        { messaging_product: "whatsapp", to: from, text: { body: reply } },
-        { headers: { Authorization: `Bearer ${WHATSAPP_TOKEN}` } }
-      );
-    }
-    res.sendStatus(200);
-  } catch (e) {
-    console.log(e.response?.data || e.message);
-    res.sendStatus(200);
-  }
-});
-
-app.get('/', (req, res) => res.send('Sandeep Bot Running!'));
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log('Running on ' + PORT));
+def get_reply(msg):
+    m = msg.lower().strip()
+    # Greeting
+    if any(x in m for x in ["hi", "hello", "hey", "ayubowan", "halo"]):
+        return "Ayubowan! 🙏 Sandeep Bot ta welcome!\n\nMokakda one?\n1️⃣ Price list\n2️⃣ Order karanna\n3️⃣ Delivery gana\n\nNumber eka ewapan, nathnam kiyapan."
+    # How are you
+    if any(x in m for x in ["kohomada", "how are you", "kmda", "mokada karanne"]):
+        return "Mama hondin inne! 😎 Oyata kohomada? Mokakda one kiyapan, mama help karannam."
+    # Price
+    if any(x in m for x in ["price", "ganan", "kiyada", "mila", "t shirt", "tshirt", "shirt"]):
+        return "👕 Price List:\n\n• T-Shirt - Rs. 1,500\n• Shirt - Rs. 2,500\n• Denim - Rs. 3,500\n\nOrder karanna 'order' kiyala ewapan."
+    # Order
+    if any(x in m for x in ["order", "ganna", "buy", "genna"]):
+        return "Super! 🛒 Order karanna:\n\nItem eka + Size eka + Name eka ewapan.\nEx: T-Shirt L, Sandeep, Divulapitiya"
+    # Delivery
+    if any(x in m for x in ["delivery", "deliver", "ewanna", "enawa", "kawadda"]):
+        return "🚚 Delivery - Divulapitiya awata free!\nAnith patthata Rs. 350/-\nDawas 2-3 athulata labenawa."
+    # Thanks
+    if any(x in m for x in ["thanks", "thank", "stuti", "tnx"]):
+        return "Welcome machan! ❤️ Thawa monahari one nam kiyapan."
+    # Numbers 1,2,3
+    if m == "1":
+        return "👕 Price List:\n• T-Shirt - Rs. 1,500\n• Shirt - Rs. 2,500\n• Denim
