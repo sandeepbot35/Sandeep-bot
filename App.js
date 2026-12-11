@@ -1,38 +1,47 @@
-from flask import Flask, request, jsonify
-import os, requests
+const express = require('express');
+const axios = require('axios');
+const app = express();
+app.use(express.json());
 
-app = Flask(__name__)
+const WHATSAPP_TOKEN = process.env.WHATSAPP_TOKEN;
+const PHONE_NUMBER_ID = process.env.PHONE_NUMBER_ID || process.env.WHATSAPP_PHONE_ID;
+const VERIFY_TOKEN = process.env.VERIFY_TOKEN || "sandeep123";
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 
-TOKEN = os.environ.get("WHATSAPP_TOKEN")
-PHONE_ID = os.environ.get("WHATSAPP_PHONE_ID")
-VERIFY_TOKEN = os.environ.get("VERIFY_TOKEN", "sandeep123")
+async function askGemini(userText) {
+  try {
+    const res = await axios.post(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${GEMINI_API_KEY}`,
+      { contents: [{ parts: [{ text: `You are Sandeep Bot, a friendly shop assistant in Sri Lanka. Reply in same language user speaks (Sinhala mix / English). Keep reply short, friendly. Shop: T-Shirts, Shirts. User: ${userText}` }] }] }
+    );
+    return res.data.candidates[0].content.parts[0].text;
+  } catch(e) {
+    console.log("Gemini error", e.message);
+    return null;
+  }
+}
 
-def send_msg(to, text):
-    url = f"https://graph.facebook.com/v21.0/{PHONE_ID}/messages"
-    headers = {"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"}
-    data = {"messaging_product": "whatsapp", "to": to, "type": "text", "text": {"body": text}}
-    requests.post(url, headers=headers, json=data)
+async function sendMsg(to, text) {
+  await axios.post(`https://graph.facebook.com/v21.0/${PHONE_NUMBER_ID}/messages`, {
+    messaging_product: 'whatsapp', to, type: 'text', text: { body: text }
+  }, { headers: { 'Authorization': `Bearer ${WHATSAPP_TOKEN}`, 'Content-Type': 'application/json' } });
+}
 
-def get_reply(msg):
-    m = msg.lower().strip()
-    # Greeting
-    if any(x in m for x in ["hi", "hello", "hey", "ayubowan", "halo"]):
-        return "Ayubowan! 🙏 Sandeep Bot ta welcome!\n\nMokakda one?\n1️⃣ Price list\n2️⃣ Order karanna\n3️⃣ Delivery gana\n\nNumber eka ewapan, nathnam kiyapan."
-    # How are you
-    if any(x in m for x in ["kohomada", "how are you", "kmda", "mokada karanne"]):
-        return "Mama hondin inne! 😎 Oyata kohomada? Mokakda one kiyapan, mama help karannam."
-    # Price
-    if any(x in m for x in ["price", "ganan", "kiyada", "mila", "t shirt", "tshirt", "shirt"]):
-        return "👕 Price List:\n\n• T-Shirt - Rs. 1,500\n• Shirt - Rs. 2,500\n• Denim - Rs. 3,500\n\nOrder karanna 'order' kiyala ewapan."
-    # Order
-    if any(x in m for x in ["order", "ganna", "buy", "genna"]):
-        return "Super! 🛒 Order karanna:\n\nItem eka + Size eka + Name eka ewapan.\nEx: T-Shirt L, Sandeep, Divulapitiya"
-    # Delivery
-    if any(x in m for x in ["delivery", "deliver", "ewanna", "enawa", "kawadda"]):
-        return "🚚 Delivery - Divulapitiya awata free!\nAnith patthata Rs. 350/-\nDawas 2-3 athulata labenawa."
-    # Thanks
-    if any(x in m for x in ["thanks", "thank", "stuti", "tnx"]):
-        return "Welcome machan! ❤️ Thawa monahari one nam kiyapan."
-    # Numbers 1,2,3
-    if m == "1":
-        return "👕 Price List:\n• T-Shirt - Rs. 1,500\n• Shirt - Rs. 2,500\n• Denim
+app.get('/webhook', (req, res) => {
+  if (req.query['hub.verify_token'] === VERIFY_TOKEN) return res.send(req.query['hub.challenge']);
+  res.sendStatus(403);
+});
+
+app.post('/webhook', async (req, res) => {
+  try {
+    const msgObj = req.body.entry[0].changes[0].value.messages[0];
+    const text = msgObj.text.body;
+    let reply = await askGemini(text);
+    if (!reply) reply = "Ayubowan! 🙏 Mokakda one? Price / Order / Delivery kiyala ahapan.";
+    await sendMsg(msgObj.from, reply);
+  } catch(e) { console.log(e.message); }
+  res.json({status: 'ok'});
+});
+
+app.get('/', (req, res) => res.send('Bot Live!'));
+app.listen(10000, () => console.log('Live'));
