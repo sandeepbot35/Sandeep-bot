@@ -1,19 +1,35 @@
 const express = require('express');
 const axios = require('axios');
-const bodyParser = require('body-parser');
 const app = express();
-app.use(bodyParser.json());
+app.use(express.json());
 
-const VERIFY_TOKEN = "sandeep123";
 const WHATSAPP_TOKEN = process.env.WHATSAPP_TOKEN;
 const PHONE_NUMBER_ID = process.env.PHONE_NUMBER_ID;
+const VERIFY_TOKEN = process.env.VERIFY_TOKEN;
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+
+async function askGemini(userText) {
+  try {
+    const res = await axios.post(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${GEMINI_API_KEY}`,
+      {
+        contents: [{
+          parts: [{
+            text: `Oya Sandeep Bot. Sinhala / English mix eken, friendly widiyata reply karanna. Shop eke order, price gana ahuwoth help karanna. User: ${userText}`
+          }]
+        }]
+      }
+    );
+    return res.data.candidates?.[0]?.content?.parts?.[0]?.text || "Sorry, thawa parak ahanna.";
+  } catch (e) {
+    console.log("Gemini error:", e.response?.data || e.message);
+    return "Sorry, dan tikak busy. Thawa parak try karanna.";
+  }
+}
 
 app.get('/webhook', (req, res) => {
-  const mode = req.query['hub.mode'];
-  const token = req.query['hub.verify_token'];
-  const challenge = req.query['hub.challenge'];
-  if (mode === 'subscribe' && token === VERIFY_TOKEN) {
-    res.status(200).send(challenge);
+  if (req.query['hub.verify_token'] === VERIFY_TOKEN) {
+    res.send(req.query['hub.challenge']);
   } else {
     res.sendStatus(403);
   }
@@ -30,13 +46,13 @@ app.post('/webhook', async (req, res) => {
       const text = msg.text?.body?.toLowerCase() || "";
       let reply = "";
       if (text.includes("hi") || text.includes("hello") || text.includes("ayubowan")) {
-        reply = "Ayubowan! 🙏 Sandeep Bot ekata welcome! \n\n1 - Order karanna\n2 - Price list\n3 - Help";
+        reply = "Ayubowan! 🙏 Sandeep Bot ekata welcome! \n\n1 - Order karanna\n2 - Price List\n3 - Help";
       } else if (text === "1") {
         reply = "Order karanna kamathi monawada? Item eka type karanna.";
       } else if (text === "2") {
         reply = "Price List eka ikmanata ewannam!";
       } else {
-        reply = "Mata therenne ne. 'Hi' kiyala ewanna, menu eka pennannam.";
+        reply = await askGemini(msg.text?.body || text);
       }
       await axios.post(
         `https://graph.facebook.com/v21.0/${PHONE_NUMBER_ID}/messages`,
