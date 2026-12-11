@@ -11,7 +11,7 @@ const GEMINI = process.env.GEMINI_API_KEY;
 async function askAI(text) {
   try {
     const r = await axios.post(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${GEMINI}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI}`,
       { contents: [{ parts: [{ text: `You are Sandeep Bot, funny friendly Sri Lankan friend. Reply in Sinhala mix like user speaks, short, funny. User said: ${text}` }] }] },
       { timeout: 8000 }
     );
@@ -40,7 +40,6 @@ app.post('/webhook', async (req, res) => {
     const txt = m.text.body;
     let reply = await askAI(txt);
     if (!reply) {
-      // AI weda kare nathnam, meka hamadama enawa
       reply = `Ahh "${txt}" kiyala? 😂 Eka nam maru kathawak! Thawa tikak wisthara kiyapan, mama ahagena inne.`;
     }
     await send(m.from, reply);
