@@ -3,45 +3,49 @@ const axios = require('axios');
 const app = express();
 app.use(express.json());
 
-const WHATSAPP_TOKEN = process.env.WHATSAPP_TOKEN;
-const PHONE_NUMBER_ID = process.env.PHONE_NUMBER_ID || process.env.WHATSAPP_PHONE_ID;
-const VERIFY_TOKEN = process.env.VERIFY_TOKEN || "sandeep123";
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+const TOKEN = process.env.WHATSAPP_TOKEN;
+const PHONE_ID = process.env.PHONE_NUMBER_ID;
+const VERIFY = process.env.VERIFY_TOKEN || "sandeep123";
+const GEMINI = process.env.GEMINI_API_KEY;
 
-async function askGemini(userText) {
+async function askAI(text) {
   try {
-    const res = await axios.post(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${GEMINI_API_KEY}`,
-      { contents: [{ parts: [{ text: `You are Sandeep Bot, a friendly shop assistant in Sri Lanka. Reply in same language user speaks (Sinhala mix / English). Keep reply short, friendly. Shop: T-Shirts, Shirts. User: ${userText}` }] }] }
+    const r = await axios.post(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${GEMINI}`,
+      { contents: [{ parts: [{ text: `You are Sandeep Bot, funny friendly Sri Lankan friend. Reply in Sinhala mix like user speaks, short, funny. User said: ${text}` }] }] },
+      { timeout: 8000 }
     );
-    return res.data.candidates[0].content.parts[0].text;
+    return r.data.candidates[0].content.parts[0].text;
   } catch(e) {
-    console.log("Gemini error", e.message);
+    console.log("AI fail", e.message);
     return null;
   }
 }
 
-async function sendMsg(to, text) {
-  await axios.post(`https://graph.facebook.com/v21.0/${PHONE_NUMBER_ID}/messages`, {
-    messaging_product: 'whatsapp', to, type: 'text', text: { body: text }
-  }, { headers: { 'Authorization': `Bearer ${WHATSAPP_TOKEN}`, 'Content-Type': 'application/json' } });
+async function send(to, text) {
+  await axios.post(`https://graph.facebook.com/v21.0/${PHONE_ID}/messages`,
+    { messaging_product: 'whatsapp', to, type: 'text', text: { body: text } },
+    { headers: { 'Authorization': `Bearer ${TOKEN}`, 'Content-Type': 'application/json' } });
 }
 
 app.get('/webhook', (req, res) => {
-  if (req.query['hub.verify_token'] === VERIFY_TOKEN) return res.send(req.query['hub.challenge']);
+  if (req.query['hub.verify_token'] === VERIFY) return res.send(req.query['hub.challenge']);
   res.sendStatus(403);
 });
 
 app.post('/webhook', async (req, res) => {
-  try {
-    const msgObj = req.body.entry[0].changes[0].value.messages[0];
-    const text = msgObj.text.body;
-    let reply = await askGemini(text);
-    if (!reply) reply = "Ayubowan! 🙏 Mokakda one? Price / Order / Delivery kiyala ahapan.";
-    await sendMsg(msgObj.from, reply);
-  } catch(e) { console.log(e.message); }
   res.json({status: 'ok'});
+  try {
+    const m = req.body.entry[0].changes[0].value.messages[0];
+    const txt = m.text.body;
+    let reply = await askAI(txt);
+    if (!reply) {
+      // AI weda kare nathnam, meka hamadama enawa
+      reply = `Ahh "${txt}" kiyala? 😂 Eka nam maru kathawak! Thawa tikak wisthara kiyapan, mama ahagena inne.`;
+    }
+    await send(m.from, reply);
+  } catch(e) { console.log(e.message); }
 });
 
-app.get('/', (req, res) => res.send('Bot Live!'));
+app.get('/', (req, res) => res.send('Live'));
 app.listen(10000, () => console.log('Live'));
